@@ -1,13 +1,9 @@
 import { useEffect, useState } from "react";
-import { createRental, fetchDevices, fetchHealth, fetchRentals } from "./api/rentalsApi";
+import { fetchDevices, fetchHealth, fetchRentals } from "./api/rentalsApi";
+import { dateText, Icon, money } from "./components";
+import RentalDialog from "./RentalDialog";
 
-const INITIAL_FORM = {
-  deviceId: "1",
-  customerName: "",
-  startDate: "2026-12-24",
-  endDate: "2026-12-25",
-};
-
+const EMPTY_FILTERS = { status: "", date: "", category: "" };
 const STATUS_LABELS = {
   RESERVED: "Đã đặt",
   PICKED_UP: "Đang thuê",
@@ -15,117 +11,141 @@ const STATUS_LABELS = {
   CANCELLED: "Đã huỷ",
 };
 
-const money = (value) => `${Number(value || 0).toLocaleString("vi-VN")} VND`;
+function Filters({ filters, onChange }) {
+  function change(event) {
+    onChange({ ...filters, [event.target.name]: event.target.value });
+  }
+  return (
+    <div className="filters">
+      <select aria-label="Trạng thái" name="status" value={filters.status} onChange={change}>
+        <option value="">Tất cả trạng thái</option>
+        {Object.entries(STATUS_LABELS).map(([value, label]) =>
+          <option key={value} value={value}>{label}</option>)}
+      </select>
+      <select aria-label="Loại thiết bị" name="category" value={filters.category} onChange={change}>
+        <option value="">Tất cả thiết bị</option>
+        <option value="CAMERA">Máy ảnh</option>
+        <option value="LENS">Ống kính</option>
+      </select>
+      <label className="date-filter">Ngày thuê
+        <input type="date" name="date" value={filters.date} onChange={change} />
+      </label>
+      <button className="plain" disabled={!Object.values(filters).some(Boolean)}
+        onClick={() => onChange(EMPTY_FILTERS)}><Icon name="reset" />Đặt lại</button>
+    </div>
+  );
+}
+
+function RentalRow({ rental, today, open }) {
+  const { id, device, customerName, status, startDate, endDate } = rental;
+  const reserved = status === "RESERVED";
+  const active = status === "PICKED_UP";
+  const overdue = active && endDate < today;
+  const canPickUp = reserved && startDate <= today && today <= endDate;
+  return (
+    <tr>
+      <td className="number">#{id}</td>
+      <td><div className="device">
+        <span className={"symbol " + device.category} title={device.category === "LENS" ? "Ống kính" : "Máy ảnh"}>
+          <Icon name={device.category === "LENS" ? "lens" : "camera"} />
+        </span>{device.name}
+      </div></td>
+      <td data-label="Khách hàng">{customerName}</td>
+      <td data-label="Kỳ thuê" className="period">{dateText(startDate)} – {dateText(endDate)}</td>
+      <td data-label="Tiền thuê và cọc" className="amount">
+        {money(rental.rentalFee + rental.extensionFee)}
+        <small>Cọc {money(rental.deposit)}</small>
+      </td>
+      <td data-label="Trạng thái">
+        <span className={"badge " + status}>{STATUS_LABELS[status]}</span>
+        {overdue && <small className="overdue">Quá hạn</small>}
+      </td>
+      <td><div className="actions">
+        {reserved && <button disabled={!canPickUp} title={canPickUp ? "" : "Chỉ nhận máy trong kỳ thuê"}
+          onClick={() => open("pickup", rental)}>Nhận máy</button>}
+      </div></td>
+    </tr>
+  );
+}
 
 export default function App() {
-  const [today, setToday] = useState("...");
+  const [today, setToday] = useState("");
   const [devices, setDevices] = useState([]);
   const [rentals, setRentals] = useState([]);
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({ status: "", date: "" });
-  const [banner, setBanner] = useState(null);
-
-  async function refreshList(nextFilters = filters) {
-    try {
-      const [healthData, rentalsData] = await Promise.all([fetchHealth(), fetchRentals(nextFilters)]);
-      setToday(healthData.today);
-      setRentals(rentalsData.rentals);
-    } catch (err) {
-      setBanner({ type: "err", text: err.message });
-    }
-  }
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [dialog, setDialog] = useState(null);
+  const [success, setSuccess] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    refreshList();
-    fetchDevices()
-      .then((data) => setDevices(data.devices))
-      .catch((err) => setBanner({ type: "err", text: err.message }));
-  }, []);
+    let current = true;
+    setLoading(true);
+    setError("");
+    Promise.all([fetchHealth(), fetchDevices(), fetchRentals(filters)])
+      .then(([health, catalog, list]) => {
+        if (!current) return;
+        setToday(health.today);
+        setDevices(catalog.devices);
+        setRentals(list.rentals);
+      })
+      .catch((err) => { if (current) setError(err.message); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [filters, revision]);
 
-  async function handleCreate(event) {
-    event.preventDefault();
-    try {
-      const data = await createRental({ ...form, deviceId: Number(form.deviceId) });
-      setBanner({ type: "ok", text: `Đã tạo đơn #${data.rental.id}` });
-      setForm(INITIAL_FORM);
-      await refreshList();
-    } catch (err) {
-      setBanner({ type: "err", text: err.message });
-    }
+  function open(action, rental) {
+    setSuccess("");
+    setDialog({ action, rental });
   }
 
-  function changeFilter(field, value) {
-    const next = { ...filters, [field]: value };
-    setFilters(next);
-    refreshList(next);
+  function complete(message) {
+    setDialog(null);
+    setSuccess(message);
+    setRevision((value) => value + 1);
   }
 
   return (
-    <div>
-      <h1>LensHub</h1>
-      <div className="meta">Quản lý thuê thiết bị chụp ảnh · Ngày hệ thống: {today}</div>
-
-      {banner && <div className={`banner ${banner.type}`}>{banner.text}</div>}
-
-      <div className="card">
-        <h3>Tạo đơn thuê</h3>
-        <form className="form-grid" onSubmit={handleCreate}>
-          <select value={form.deviceId} onChange={(e) => setForm({ ...form, deviceId: e.target.value })}>
-            {devices.map((device) => (
-              <option key={device.id} value={device.id}>
-                {device.name} ({money(device.dailyRate)}/ngày)
-              </option>
-            ))}
-          </select>
-          <input
-            placeholder="Tên khách"
-            value={form.customerName}
-            onChange={(e) => setForm({ ...form, customerName: e.target.value })}
-          />
-          <span />
-          <label>
-            Từ ngày <input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-          </label>
-          <label>
-            Đến ngày <input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
-          </label>
-          <button type="submit">Tạo đơn</button>
-        </form>
-      </div>
-
-      <div className="card">
-        <div className="filter-row">
-          <select value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
-            <option value="">Tất cả trạng thái</option>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-          <label>
-            Đang thuê vào ngày <input type="date" value={filters.date} onChange={(e) => changeFilter("date", e.target.value)} />
-          </label>
+    <>
+      <header>
+        <div className="wrap bar">
+          <div className="brand"><span><Icon name="aperture" /></span>LensHub</div>
+          <div className="today"><Icon name="calendar" />Ngày hệ thống <strong>{dateText(today)}</strong></div>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th><th>Thiết bị</th><th>Khách</th><th>Thời gian</th><th>Tiền thuê</th><th>Cọc</th><th>Trạng thái</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rentals.map((rental) => (
-              <tr key={rental.id}>
-                <td>{rental.id}</td>
-                <td>{rental.device?.name}</td>
-                <td>{rental.customerName}</td>
-                <td>{rental.startDate} → {rental.endDate}</td>
-                <td>{money(rental.rentalFee + rental.extensionFee)}</td>
-                <td>{money(rental.deposit)}</td>
-                <td>{STATUS_LABELS[rental.status] || rental.status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      </header>
+      <main className="wrap">
+        <div className="heading">
+          <h1>Đơn thuê <span className="count">{rentals.length}</span></h1>
+          <button className="primary" disabled={!devices.length} onClick={() => open("create")}>
+            <Icon name="plus" />Tạo đơn thuê
+          </button>
+        </div>
+        {success && <div role="status" className="notice">{success}
+          <button className="plain" aria-label="Ẩn thông báo" onClick={() => setSuccess("")}><Icon name="close" /></button>
+        </div>}
+        {error && <div role="alert">{error}
+          <button onClick={() => setRevision((value) => value + 1)}>Thử lại</button>
+        </div>}
+        <section className="panel" aria-label="Danh sách đơn thuê">
+          <Filters filters={filters} onChange={(next) => { setSuccess(""); setFilters(next); }} />
+          <table aria-busy={loading}>
+            <thead><tr>
+              <th>Mã</th><th>Thiết bị</th><th>Khách hàng</th><th>Kỳ thuê</th>
+              <th className="amount">Tiền thuê</th><th>Trạng thái</th><th>Thao tác</th>
+            </tr></thead>
+            <tbody>
+              {!error && rentals.map((rental) =>
+                <RentalRow key={rental.id} rental={rental} today={today} open={open} />)}
+            </tbody>
+          </table>
+          {!error && !rentals.length && <p className="empty">
+            {loading ? "Đang tải đơn thuê…" : "Không tìm thấy đơn phù hợp."}
+          </p>}
+        </section>
+      </main>
+      {dialog && <RentalDialog {...dialog} devices={devices} today={today}
+        onClose={() => setDialog(null)} onComplete={complete} />}
+    </>
   );
 }

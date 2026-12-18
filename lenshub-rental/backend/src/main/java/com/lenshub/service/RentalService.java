@@ -3,6 +3,7 @@ package com.lenshub.service;
 import com.lenshub.dto.CreateRentalRequest;
 import com.lenshub.exception.ApiException;
 import com.lenshub.model.Device;
+import com.lenshub.model.DeviceCategory;
 import com.lenshub.model.Rental;
 import com.lenshub.model.RentalStatus;
 import com.lenshub.repository.DeviceRepository;
@@ -14,6 +15,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RentalService {
@@ -27,7 +29,7 @@ public class RentalService {
   public RentalService(
       RentalRepository rentalRepository,
       DeviceRepository deviceRepository,
-      @Value("${lenshub.today:2026-12-21}") String configuredToday) {
+      @Value("${lenshub.today}") String configuredToday) {
     this.rentalRepository = rentalRepository;
     this.deviceRepository = deviceRepository;
     this.configuredToday = configuredToday;
@@ -57,28 +59,39 @@ public class RentalService {
     return deviceRepository.findAllByOrderByIdAsc();
   }
 
-  public List<Rental> listRentals(String statusFilter, String dateFilter) {
-    RentalStatus status = null;
-    if (statusFilter != null && !statusFilter.isEmpty()) {
-      try {
-        status = RentalStatus.valueOf(statusFilter);
-      } catch (IllegalArgumentException ex) {
-        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid status filter");
-      }
-    }
+  public List<Rental> listRentals(String status, String category, String date) {
+    return rentalRepository.search(
+        parseFilter(RentalStatus.class, status, "status"),
+        parseFilter(DeviceCategory.class, category, "category"),
+        date == null ? null : parseStrictDate(date, "date"));
+  }
 
-    List<Rental> rentals = rentalRepository.findAllByOrderByIdAsc();
-    if (status != null) {
-      final RentalStatus targetStatus = status;
-      rentals = rentals.stream().filter(r -> r.getStatus() == targetStatus).toList();
+  private <T extends Enum<T>> T parseFilter(Class<T> type, String value, String field) {
+    if (value == null) return null;
+    try {
+      return Enum.valueOf(type, value);
+    } catch (IllegalArgumentException ex) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid " + field + " filter");
     }
-    if (dateFilter != null && !dateFilter.isEmpty()) {
-      final LocalDate targetDate = LocalDate.parse(dateFilter);
-      rentals = rentals.stream()
-          .filter(r -> !r.getStartDate().isAfter(targetDate) && r.getEndDate().isAfter(targetDate))
-          .toList();
+  }
+
+  private Rental lockRental(Long id) {
+    return rentalRepository.findForUpdate(id)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Rental not found"));
+  }
+
+  @Transactional
+  public Rental pickUp(Long id) {
+    Rental rental = lockRental(id);
+    if (rental.getStatus() != RentalStatus.RESERVED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only RESERVED rentals can be picked up");
     }
-    return rentals;
+    LocalDate today = getToday();
+    if (today.isBefore(rental.getStartDate()) || today.isAfter(rental.getEndDate())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Pickup is outside the rental period");
+    }
+    rental.setStatus(RentalStatus.PICKED_UP);
+    return rental;
   }
 
   private boolean hasConflict(Long deviceId, LocalDate start, LocalDate end) {
@@ -86,6 +99,7 @@ public class RentalService {
         .anyMatch(other -> periodsOverlap(start, end, other.getStartDate(), other.getEndDate()));
   }
 
+  @Transactional
   public Rental createRental(CreateRentalRequest request) {
     if (request == null || request.getCustomerName() == null || request.getCustomerName().isBlank()) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "customerName is required");
@@ -93,7 +107,7 @@ public class RentalService {
     if (request.getDeviceId() == null) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "deviceId is required");
     }
-    Device device = deviceRepository.findById(request.getDeviceId())
+    Device device = deviceRepository.findLockedById(request.getDeviceId())
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Device not found"));
     LocalDate startDate = parseStrictDate(request.getStartDate(), "startDate");
     LocalDate endDate = parseStrictDate(request.getEndDate(), "endDate");
