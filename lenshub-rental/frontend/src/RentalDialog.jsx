@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createRental, extendRental, fetchRental, pickUpRental } from "./api/rentalsApi";
+import { createRental, extendRental, fetchRental, pickUpRental, returnRental } from "./api/rentalsApi";
 import { Dialog, dateText, money } from "./components";
 
 function CreateFields({ devices, today }) {
@@ -58,10 +58,26 @@ function History({ id }) {
   </>;
 }
 
+function Receipt({ rental }) {
+  return <dl className="receipt">
+    <dt>Ngày trả thực tế</dt><dd>{dateText(rental.returnedDate)}</dd>
+    <dt>Tiền thuê ban đầu</dt><dd>{money(rental.rentalFee)}</dd>
+    <dt>Phí gia hạn</dt><dd>{money(rental.extensionFee)}</dd>
+    <dt>Tiền cọc</dt><dd>{money(rental.deposit)}</dd>
+    <dt>Phí trễ</dt><dd>{money(rental.lateFee)}</dd>
+    <dt>Phí hư hỏng</dt><dd>{money(rental.damageFee)}</dd>
+    <dt>Hoàn cọc</dt><dd>{money(rental.refundAmount)}</dd>
+    <dt>Thu thêm</dt><dd>{money(rental.extraCharge)}</dd>
+  </dl>;
+}
+
 export default function RentalDialog({ action, rental, devices, today, onClose, onComplete }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const labels = { create: "Tạo đơn thuê", pickup: "Nhận máy", extend: "Gia hạn", history: "Lịch sử gia hạn" };
+  const labels = {
+    create: "Tạo đơn thuê", pickup: "Nhận máy", extend: "Gia hạn",
+    history: "Lịch sử gia hạn", return: "Trả máy", receipt: "Quyết toán",
+  };
 
   async function submit(event) {
     event.preventDefault();
@@ -78,6 +94,10 @@ export default function RentalDialog({ action, rental, devices, today, onClose, 
       } else if (action === "extend") {
         const result = await extendRental(rental.id, fields);
         onComplete(`Đã gia hạn đơn #${rental.id} đến ${dateText(result.rental.endDate)}. Phí lần này ${money(result.fee)}.`);
+      } else if (action === "return") {
+        const result = await returnRental(rental.id, { damageFee: Number(fields.damageFee || 0) });
+        const { lateFee, damageFee, refundAmount, extraCharge } = result.rental;
+        onComplete(`Đã trả máy #${rental.id} · Phí trễ ${money(lateFee)} · Hư hỏng ${money(damageFee)} · Hoàn cọc ${money(refundAmount)} · Thu thêm ${money(extraCharge)}`);
       }
     } catch (err) {
       setError(err.message);
@@ -91,7 +111,18 @@ export default function RentalDialog({ action, rental, devices, today, onClose, 
         <strong>{rental.device.name} · {rental.customerName}</strong>
         <small>{dateText(rental.startDate)} – {dateText(rental.endDate)}</small>
       </div>}
-      {action === "history" ? <History id={rental.id} /> : <form onSubmit={submit}>
+      {action === "history" && <History id={rental.id} />}
+      {action === "receipt" && <Receipt rental={rental} />}
+      {action !== "history" && action !== "receipt" && <form onSubmit={submit}>
+        {action === "return" && <>
+          <p>Ngày trả {dateText(today)} · Tiền cọc {money(rental.deposit)}</p>
+          {today < rental.endDate && <small>Trả sớm không phát sinh phí trễ. Tiền thuê và phí gia hạn giữ nguyên.</small>}
+          {today > rental.endDate && <small>Hai ngày trễ đầu tính 50% giá ngày, sau đó tính 100%. Phí trễ tối đa bằng tiền cọc.</small>}
+          <label>Phí hư hỏng (VND)
+            <input name="damageFee" type="text" inputMode="numeric" pattern="[0-9]+" placeholder="0"
+              title="Nhập số nguyên không âm, không dùng dấu phân cách" maxLength={10} />
+          </label>
+        </>}
         {action === "extend" && <ExtendFields rental={rental} />}
         {action === "create" && <CreateFields devices={devices} today={today} />}
         {action === "pickup" && <p>Xác nhận khách đã nhận thiết bị và đặt cọc {money(rental.deposit)}?</p>}

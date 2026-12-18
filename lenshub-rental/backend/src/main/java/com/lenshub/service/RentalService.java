@@ -1,6 +1,7 @@
 package com.lenshub.service;
 
 import com.lenshub.dto.CreateRentalRequest;
+import com.lenshub.dto.ReturnReport;
 import com.lenshub.exception.ApiException;
 import com.lenshub.model.Device;
 import com.lenshub.model.DeviceCategory;
@@ -141,6 +142,36 @@ public class RentalService {
     rental.setExtensionCount(rental.getExtensionCount() + 1);
     rental.setExtensionFee(total);
     return Map.of("rental", rental, "fee", fee, "history", extensions.findByRentalIdOrderByIdAsc(id));
+  }
+
+  @Transactional
+  public Rental returnRental(Long id, int damageFee) {
+    Rental rental = lockRental(id);
+    if (rental.getStatus() != RentalStatus.PICKED_UP) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only PICKED_UP rentals can be returned");
+    }
+    LocalDate today = getToday();
+    long days = ChronoUnit.DAYS.between(rental.getEndDate(), today);
+    int lateFee = RentalFees.late(rental.getDevice().getDailyRate(), days, rental.getDeposit());
+    // Early returns release the device but leave the agreed period and fees intact.
+    int balance = rental.getDeposit() - lateFee - damageFee;
+    rental.setLateFee(lateFee);
+    rental.setDamageFee(damageFee);
+    rental.setRefundAmount(Math.max(balance, 0));
+    rental.setExtraCharge(Math.max(-balance, 0));
+    rental.setReturnedDate(today);
+    rental.setStatus(RentalStatus.RETURNED);
+    return rental;
+  }
+
+  public ReturnReport returnReport(String from, String to) {
+    LocalDate start = parseStrictDate(from, "from");
+    LocalDate end = parseStrictDate(to, "to");
+    if (start.isAfter(end)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "from must not be after to");
+    }
+    var totals = rentalRepository.returnTotals(start, end);
+    return ReturnReport.of(totals.getReturnedCount(), totals.getLateCount(), totals.getRevenue());
   }
 
   private boolean hasConflict(Long deviceId, LocalDate start, LocalDate end) {

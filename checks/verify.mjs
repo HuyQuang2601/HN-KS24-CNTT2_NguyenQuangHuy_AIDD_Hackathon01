@@ -77,3 +77,43 @@ assert.deepEqual(history.map((h) => [h.oldEndDate, h.newEndDate, h.addedDays, h.
 ]);
 assert.deepEqual(await get("/rentals/4", 200, ({ rental, history }) =>
   [rental.endDate, rental.extensionFee, history.length]), ["2026-12-27", 300000, 1]);
+
+console.log("4.3");
+async function report(from, to, expected) {
+  const result = await get(`/reports/returns?from=${from}&to=${to}`, 200);
+  const [returnedCount, lateCount, lateRate, revenue] = expected;
+  assert.deepEqual(result, { returnedCount, lateCount, lateRate, revenue });
+}
+
+await report("2026-12-04", "2026-12-20", [5, 3, 60, 4280000]);
+await report("2026-12-18", "2026-12-18", [1, 1, 100, 680000]);
+await report("2026-12-21", "2026-12-21", [0, 0, 0, 0]);
+for (const params of ["", "from=2026-12-04", "to=2026-12-20", "from=2026-12-21&to=2026-12-20",
+  "from=2026-12-01&to=2026-12-32"]) {
+  await get("/reports/returns?" + params, 400);
+}
+
+for (const damageFee of [-1, 1.5, "abc", "100", false, null, 2147483648]) {
+  await action(10, "return", 400, { damageFee });
+}
+await action(2, "return", 409);
+await action(9999, "return", 404);
+
+async function settle(id, body, expected) {
+  const result = await action(id, "return", 200, body, ({ rental: r }) =>
+    [r.status, r.returnedDate, r.endDate, r.rentalFee, r.extensionFee,
+      r.lateFee, r.damageFee, r.refundAmount, r.extraCharge]);
+  assert.deepEqual(result, ["RETURNED", health.today, ...expected]);
+}
+
+await settle(10, { damageFee: 800000 }, ["2026-12-19", 1200000, 0, 300000, 800000, 0, 100000]);
+await settle(11, undefined, ["2026-12-16", 1750000, 0, 1200000, 0, 0, 0]);
+await settle(3, {}, ["2026-12-22", 1000000, 0, 0, 0, 800000, 0]);
+await settle(created[0], { damageFee: 0 }, [health.today, 150000, 0, 0, 0, 600000, 0]);
+await settle(6, { damageFee: 50000 }, ["2026-12-25", 360000, 360000, 0, 50000, 450000, 0]);
+await action(3, "return", 409);
+await action(3, "pickup", 409);
+await extend(3, "2026-12-24", 409);
+await report("2026-12-21", "2026-12-21", [5, 2, 40, 7170000]);
+await report("2026-12-04", "2026-12-21", [10, 5, 50, 11450000]);
+console.log("All sample checks passed.");

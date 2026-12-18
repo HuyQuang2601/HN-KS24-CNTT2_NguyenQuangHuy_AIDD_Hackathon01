@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fetchDevices, fetchHealth, fetchRentals } from "./api/rentalsApi";
 import { dateText, Icon, money } from "./components";
 import RentalDialog from "./RentalDialog";
+import ReturnReport from "./ReturnReport";
 
 const EMPTY_FILTERS = { status: "", date: "", category: "" };
 const STATUS_LABELS = {
@@ -61,6 +62,8 @@ function RentalRow({ rental, today, open }) {
         {overdue && <small className="overdue">Quá hạn</small>}
       </td>
       <td><div className="actions">
+        {active && <button onClick={() => open("return", rental)}>Trả máy</button>}
+        {status === "RETURNED" && <button onClick={() => open("receipt", rental)}>Quyết toán</button>}
         {reserved && <button disabled={!canPickUp} title={canPickUp ? "" : "Chỉ nhận máy trong kỳ thuê"}
           onClick={() => open("pickup", rental)}>Nhận máy</button>}
         {(reserved || active) && <button disabled={endDate < today || rental.extensionCount >= 2}
@@ -83,6 +86,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
+  const [showReport, setShowReport] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -116,10 +120,15 @@ export default function App() {
       <header>
         <div className="wrap bar">
           <div className="brand"><span><Icon name="aperture" /></span>LensHub</div>
+          <nav aria-label="Chức năng">
+            <button aria-pressed={!showReport} onClick={() => setShowReport(false)}>Đơn thuê</button>
+            <button aria-pressed={showReport} disabled={!today} onClick={() => setShowReport(true)}>Báo cáo trả máy</button>
+          </nav>
           <div className="today"><Icon name="calendar" />Ngày hệ thống <strong>{dateText(today)}</strong></div>
         </div>
       </header>
       <main className="wrap">
+        {showReport ? <ReturnReport today={today} /> : <>
         <div className="heading">
           <h1>Đơn thuê <span className="count">{rentals.length}</span></h1>
           <button className="primary" disabled={!devices.length} onClick={() => open("create")}>
@@ -148,6 +157,7 @@ export default function App() {
             {loading ? "Đang tải đơn thuê…" : "Không tìm thấy đơn phù hợp."}
           </p>}
         </section>
+        </>}
       </main>
       {dialog && <RentalDialog {...dialog} devices={devices} today={today}
         onClose={() => setDialog(null)} onComplete={complete} />}

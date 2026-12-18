@@ -1,5 +1,7 @@
 package com.lenshub.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.lenshub.exception.ApiException;
 import com.lenshub.dto.CreateRentalRequest;
 import com.lenshub.dto.ExtendRentalRequest;
 import com.lenshub.model.Rental;
@@ -40,6 +42,19 @@ public class RentalController {
   @PostMapping("/{id}/extend")
   public Map<String, Object> extend(@PathVariable Long id, @RequestBody ExtendRentalRequest request) {
     return rentalService.extend(id, request.newEndDate());
+  }
+
+  @PostMapping("/{id}/return")
+  public Map<String, Rental> returnRental(@PathVariable Long id, @RequestBody(required = false) JsonNode body) {
+    if (body != null && !body.isObject()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Expected a JSON object");
+    }
+    // Check the JSON type before conversion so decimal values cannot be truncated.
+    JsonNode fee = body == null ? null : body.get("damageFee");
+    if (fee != null && (!fee.isIntegralNumber() || !fee.canConvertToInt() || fee.intValue() < 0)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "damageFee must be a non-negative integer");
+    }
+    return Map.of("rental", rentalService.returnRental(id, fee == null ? 0 : fee.intValue()));
   }
 
   @PostMapping

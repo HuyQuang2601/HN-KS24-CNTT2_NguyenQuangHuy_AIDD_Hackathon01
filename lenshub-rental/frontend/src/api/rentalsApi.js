@@ -37,3 +37,6 @@ export const createRental = (payload) => post("/api/rentals", payload);
 export const pickUpRental = (id) => post(`/api/rentals/${id}/pickup`);
 export const extendRental = (id, payload) => post(`/api/rentals/${id}/extend`, payload);
 export const fetchRental = async (id) => parseResponse(await fetch(`/api/rentals/${id}`));
+export const returnRental = (id, payload) => post(`/api/rentals/${id}/return`, payload);
+export const fetchReport = async (range) =>
+  parseResponse(await fetch("/api/reports/returns?" + new URLSearchParams(range)));

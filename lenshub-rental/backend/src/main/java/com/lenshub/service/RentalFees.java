@@ -18,4 +18,10 @@ final class RentalFees {
     long tenths = 10L * Math.min(days, 3) + 8L * Math.max(days - 3, 0);
     return amount((dailyRate * tenths + 5) / 10);
   }
+
+  static int late(int dailyRate, long days, int deposit) {
+    if (days <= 0) return 0;
+    long halfDays = Math.min(days, 2) + 2 * Math.max(0, days - 2);
+    return (int) Math.min(deposit, (dailyRate * halfDays + 1) / 2);
+  }
 }
