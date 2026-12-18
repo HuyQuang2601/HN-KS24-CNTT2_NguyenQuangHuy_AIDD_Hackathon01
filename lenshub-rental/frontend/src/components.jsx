@@ -11,6 +11,7 @@ const icons = {
   plus: <path d="M5 12h14M12 5v14"/>,
   close: <path d="m6 6 12 12M6 18 18 6"/>,
   reset: <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/>,
+  history: <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/>,
 };
 
 export function Icon({ name }) {

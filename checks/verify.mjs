@@ -46,3 +46,34 @@ const created = await request("POST", "/rentals", 201, booking,
 assert.deepEqual(created.slice(1), [150000, 600000, "RESERVED"]);
 await request("POST", "/rentals", 409, booking);
 assert.equal(await action(created[0], "pickup", 200), "PICKED_UP");
+
+console.log("4.2");
+async function extend(id, newEndDate, code, expected) {
+  const result = await action(id, "extend", code, { newEndDate }, ({ rental, fee, history }) =>
+    [rental.endDate, fee, rental.extensionCount, rental.extensionFee, history.length]);
+  if (expected) assert.deepEqual(result, [newEndDate, ...expected]);
+}
+
+for (const date of ["2026-12-23", "2026-12-20", "2026-12-31", "2026-02-30", "26-12-25", undefined]) {
+  await extend(1, date, 400);
+}
+await extend(4, "2026-12-27", 200, [300000, 1, 300000, 1]);
+await extend(4, "2026-12-28", 409);
+await extend(7, "2026-12-24", 409);
+await extend(6, "2026-12-25", 200, [360000, 1, 360000, 1]);
+await extend(1, "2026-12-28", 200, [1380000, 1, 1380000, 1]);
+await extend(1, "2026-12-29", 200, [300000, 2, 1680000, 2]);
+await extend(1, "2026-12-30", 409);
+await extend(9, "2026-12-30", 409);
+await extend(19, "2027-01-07", 200, [2170000, 1, 2170000, 1]);
+await extend(10, "2026-12-21", 409);
+await extend(12, "2026-12-25", 409);
+await extend(13, "2026-12-12", 409);
+await extend(9999, "2026-12-28", 404);
+const history = await get("/rentals/1", 200, (data) => data.history);
+assert.deepEqual(history.map((h) => [h.oldEndDate, h.newEndDate, h.addedDays, h.fee, h.performedDate]), [
+  ["2026-12-23", "2026-12-28", 5, 1380000, health.today],
+  ["2026-12-28", "2026-12-29", 1, 300000, health.today],
+]);
+assert.deepEqual(await get("/rentals/4", 200, ({ rental, history }) =>
+  [rental.endDate, rental.extensionFee, history.length]), ["2026-12-27", 300000, 1]);

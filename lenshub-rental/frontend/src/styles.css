@@ -98,6 +98,10 @@ dialog input, dialog select { font-weight: 400; width: 100%; }
 dialog .heading { margin-bottom: 16px; }
 .summary { padding: 14px; background: #f5f6fb; border-radius: 10px; margin-bottom: 18px; }
 .summary small { margin-top: 4px; }
+.entry { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.entry strong { float: right; color: var(--accent); }
+.actions .plain { color: var(--muted); padding: 7px; }
+.actions .plain:hover { color: var(--accent); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .buttons { margin-top: 10px; }
 @media (max-width: 1240px) {

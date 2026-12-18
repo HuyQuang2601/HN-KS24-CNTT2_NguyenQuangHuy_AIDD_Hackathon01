@@ -63,6 +63,11 @@ function RentalRow({ rental, today, open }) {
       <td><div className="actions">
         {reserved && <button disabled={!canPickUp} title={canPickUp ? "" : "Chỉ nhận máy trong kỳ thuê"}
           onClick={() => open("pickup", rental)}>Nhận máy</button>}
+        {(reserved || active) && <button disabled={endDate < today || rental.extensionCount >= 2}
+          title={endDate < today ? "Đơn quá hạn" : `Đã gia hạn ${rental.extensionCount}/2 lần`}
+          onClick={() => open("extend", rental)}>Gia hạn</button>}
+        <button className="plain" aria-label={`Lịch sử đơn #${id}`} title="Lịch sử gia hạn"
+          onClick={() => open("history", rental)}><Icon name="history" /></button>
       </div></td>
     </tr>
   );

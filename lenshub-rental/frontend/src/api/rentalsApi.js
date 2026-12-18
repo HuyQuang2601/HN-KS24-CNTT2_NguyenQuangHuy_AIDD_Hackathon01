@@ -35,3 +35,5 @@ async function post(path, payload) {
 
 export const createRental = (payload) => post("/api/rentals", payload);
 export const pickUpRental = (id) => post(`/api/rentals/${id}/pickup`);
+export const extendRental = (id, payload) => post(`/api/rentals/${id}/extend`, payload);
+export const fetchRental = async (id) => parseResponse(await fetch(`/api/rentals/${id}`));
