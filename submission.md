@@ -206,3 +206,52 @@ dist/assets/index-DBp3SyXa.css    6.95 kB │ gzip:  2.31 kB
 dist/assets/index-BVJE4iGH.js   157.25 kB │ gzip: 50.90 kB
 ✓ built in 357ms
 ```
+
+### Lịch sử và phạm vi thay đổi
+
+Kết quả tại HEAD `9fbb4c9` ngay trước khi chèn phần bằng chứng Git này. Commit kế tiếp chỉ bổ sung phần này vào phiếu.
+
+```text
+$ git log --oneline
+9fbb4c9 Record live API and UI results, setup instructions and three review findings
+ecda4b5 Settle returned rentals and report revenue by actual return date
+b13cb2a Apply tiered extension fees and persist each change with its rental
+26d7beb Fix inclusive rental filters and implement pickup in Spring and React
+175b81e Document LensHub rules, early returns and verification plan
+8ff3067 Import original LensHub starter kit
+
+$ git diff --stat 8ff3067 HEAD
+ .gitignore                                         |   6 +
+ AGENTS.md                                          |  18 ++
+ README.md                                          |  58 +++++
+ checks/verify.mjs                                  | 119 ++++++++++
+ docs/plan.md                                       |  11 +
+ docs/specification.md                              |  46 ++++
+ .../com/lenshub/controller/RentalController.java   |  34 ++-
+ .../com/lenshub/controller/ReportController.java   |  25 +++
+ .../java/com/lenshub/dto/ExtendRentalRequest.java  |   3 +
+ .../main/java/com/lenshub/dto/ReturnReport.java    |   8 +
+ .../lenshub/exception/GlobalExceptionHandler.java  |   6 +
+ .../java/com/lenshub/model/RentalExtension.java    |  51 +++++
+ .../com/lenshub/repository/DeviceRepository.java   |   6 +
+ .../repository/RentalExtensionRepository.java      |   9 +
+ .../com/lenshub/repository/RentalRepository.java   |  35 ++-
+ .../main/java/com/lenshub/service/RentalFees.java  |  27 +++
+ .../java/com/lenshub/service/RentalService.java    | 136 +++++++++--
+ .../java/com/lenshub/service/RentalFeesTest.java   |  37 +++
+ lenshub-rental/frontend/index.html                 |   3 +-
+ lenshub-rental/frontend/src/App.jsx                | 249 ++++++++++++---------
+ lenshub-rental/frontend/src/RentalDialog.jsx       | 137 ++++++++++++
+ lenshub-rental/frontend/src/ReturnReport.jsx       |  52 +++++
+ lenshub-rental/frontend/src/api/rentalsApi.js      |  15 +-
+ lenshub-rental/frontend/src/components.jsx         |  41 ++++
+ lenshub-rental/frontend/src/styles.css             | 200 +++++++++++++----
+ submission.md                                      | 208 +++++++++++++----
+ 26 files changed, 1327 insertions(+), 213 deletions(-)
+
+$ git status
+On branch main
+nothing to commit, working tree clean
+```
+
+Các thay đổi nằm trong nghiệp vụ thuê thiết bị, giao diện, kiểm thử và tài liệu bàn giao. Không có tệp bị sửa ngoài phạm vi, `sample-agent.diff` và `database/init.sql` giữ nguyên, Git không theo dõi `.env`, dữ liệu MySQL hay thư mục sinh ra khi build.
